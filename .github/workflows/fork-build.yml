@@ -1,0 +1,72 @@
+name: Fork build
+
+# Checks and builds the `--skip-uncreatable` branch of this fork: the new test,
+# the generated man pages and completions, then static Linux binaries.
+on:
+  push:
+    branches: [skip-uncreatable]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Format, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p rars-cli --all-targets --locked -- -D warnings
+      - name: New test
+        run: cargo test --locked -p rars-cli --test cli skip_uncreatable
+      - name: Man pages and completions match the CLI
+        run: cargo test --locked -p rars-manpages
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked -p rars-cli --bins --target ${{ matrix.target }}
+      - name: Stage
+        run: |
+          STAGE="rars-${GITHUB_SHA::7}-${{ matrix.target }}"
+          mkdir -p "dist/$STAGE"
+          cp target/${{ matrix.target }}/release/{rars,unrars} COPYING "dist/$STAGE/"
+          tar -C dist -czf "dist/$STAGE.tar.gz" "$STAGE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rars-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30

@@ -1095,6 +1095,14 @@ fn cmd_extract(mut args: ExtractArgs, progress: &Arc<ReadProgress>) -> CliResult
     if args.keep_broken {
         engine.keep_unverified_in_place();
     }
+    let uncreated = Arc::new(AtomicUsize::new(0));
+    if args.skip_uncreatable {
+        let (uncreated, progress) = (Arc::clone(&uncreated), Arc::clone(progress));
+        engine.go_past_uncreated(Arc::new(move |skipped| {
+            uncreated.fetch_add(1, Ordering::Relaxed);
+            progress.suspend(|| eprintln!("{}", output::uncreated_warning(skipped)));
+        }));
+    }
     engine.symlinks(args.symlinks.into());
     engine.mark_of_the_web(&archives[0], args.mark_of_the_web.into());
     let kept = KeptBroken::default();
@@ -1197,6 +1205,12 @@ fn cmd_extract(mut args: ExtractArgs, progress: &Arc<ReadProgress>) -> CliResult
     if skipped_unnamed > 0 {
         return Err(CliError::general(format!(
             "skipped {skipped_unnamed} member(s) with no name"
+        )));
+    }
+    let uncreated = uncreated.load(Ordering::Relaxed);
+    if uncreated > 0 {
+        return Err(CliError::general(format!(
+            "skipped {uncreated} member(s) that couldn't be created"
         )));
     }
     passed_over.headers = archives

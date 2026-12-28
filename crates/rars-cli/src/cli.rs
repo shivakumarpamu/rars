@@ -231,6 +231,9 @@ pub(crate) struct ExtractArgs {
     /// Keep a damaged member's file with what could be read of it, like unrar -kb; implies --in-place
     #[arg(long)]
     pub keep_broken: bool,
+    /// Warn about a file, directory or link that cannot be created, such as one whose name is too long, and go on to the next member; exits 1 at the end if any was skipped
+    #[arg(long)]
+    pub skip_uncreatable: bool,
     /// Write every file straight into the output directory under its base name, creating no directories
     #[arg(long)]
     pub flatten: bool,

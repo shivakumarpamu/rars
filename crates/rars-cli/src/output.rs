@@ -92,6 +92,22 @@ pub(crate) fn warn_archive_structure(path: &Path, archive: &DetectedArchive) {
     }
 }
 
+/// A member `x --skip-uncreatable` went past because its output couldn't be created.
+pub(crate) fn uncreated_warning(skipped: &rars::extract_engine::Uncreated<'_>) -> String {
+    use rars::extract_engine::OutputKind;
+    let kind = match skipped.kind {
+        OutputKind::File | OutputKind::Copy => "file",
+        OutputKind::Directory => "directory",
+        OutputKind::Symlink => "link",
+        OutputKind::HardLink => "hard link",
+    };
+    format!(
+        "warning: skipped {kind} '{}': {}",
+        display_archive_bytes(&skipped.meta.name),
+        skipped.error.root_cause()
+    )
+}
+
 pub(crate) fn skipped_link_warning(name: &[u8], target: &[u8]) -> String {
     format!(
         "warning: skipping link '{}' -> '{}': it would point outside the output directory",

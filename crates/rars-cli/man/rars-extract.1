@@ -95,6 +95,9 @@ Write each file at its destination instead of staging it; a failed or cut\-off m
 \fB\-\-keep\-broken\fR
 Keep a damaged member\*(Aqs file with what could be read of it, like unrar \-kb; implies \-\-in\-place
 .TP
+\fB\-\-skip\-uncreatable\fR
+Warn about a file, directory or link that cannot be created, such as one whose name is too long, and go on to the next member; exits 1 at the end if any was skipped
+.TP
 \fB\-\-flatten\fR
 Write every file straight into the output directory under its base name, creating no directories
 .TP

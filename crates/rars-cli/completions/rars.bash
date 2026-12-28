@@ -236,7 +236,7 @@ _rars() {
             return 0
             ;;
         rars__subcmd__extract)
-            opts="-p -h -V --password --password-file --legacy-name-encoding --max-rar50-buffered-member-bytes --rar50-decode-workers --max-rar50-dictionary-bytes --max-member-output-bytes --max-total-output-bytes --max-reader-workspace-bytes --max-header-count --max-header-bytes --rar50-scratch-dir --rar50-scratch-bytes --rar50-filter-memory-limit --allow-rar3-vm --overwrite --in-place --keep-broken --flatten --ignore-attributes --symlinks --mark-of-the-web --threads --progress --help --version"
+            opts="-p -h -V --password --password-file --legacy-name-encoding --max-rar50-buffered-member-bytes --rar50-decode-workers --max-rar50-dictionary-bytes --max-member-output-bytes --max-total-output-bytes --max-reader-workspace-bytes --max-header-count --max-header-bytes --rar50-scratch-dir --rar50-scratch-bytes --rar50-filter-memory-limit --allow-rar3-vm --overwrite --in-place --keep-broken --skip-uncreatable --flatten --ignore-attributes --symlinks --mark-of-the-web --threads --progress --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0

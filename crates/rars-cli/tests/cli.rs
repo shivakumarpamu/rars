@@ -587,6 +587,92 @@ fn keep_broken_fails_as_a_damaged_member_does_and_is_off_by_default() {
     }
 }
 
+/// `x --skip-uncreatable` warns about each member whose output can't be
+/// created (a name past the file system's limit, a path through a file), goes
+/// on to the rest, solid or not and at any thread count, and exits 1. Without
+/// it the first such member ends the run.
+#[cfg(unix)]
+#[test]
+fn skip_uncreatable_goes_on_past_members_that_cannot_be_created() {
+    let dir = scratch("skip-uncreatable");
+    let long = "n".repeat(300);
+    let text = |name: &str| format!("{name} says hello there, hello again\n").repeat(200);
+    let names = [
+        "a.txt".to_string(),
+        format!("{long}.txt"),
+        format!("{long}/inside.txt"),
+        "under".to_string(),
+        "under/b.txt".to_string(),
+        "z.txt".to_string(),
+    ];
+    for version in [
+        rars::ArchiveVersion::Rar15,
+        rars::ArchiveVersion::Rar29,
+        rars::ArchiveVersion::Rar50,
+    ] {
+        for solid in [false, true] {
+            let case = format!("{version:?} solid={solid}");
+            let path = dir.join("a.rar");
+            let mut builder = rars::Builder::new(version).solid(solid);
+            for name in &names {
+                let data = text(name.as_str()).into_bytes();
+                builder
+                    .add_bytes(name.as_bytes().to_vec(), data, None, None)
+                    .unwrap();
+            }
+            builder.write_to_path(&path, None).unwrap();
+
+            let runs = ["1", "2", "8"].map(|threads| {
+                let out = dir.join(format!("out-{threads}"));
+                let _ = fs::remove_dir_all(&out);
+                let output = rars()
+                    .args(["--threads", threads, "x", "--skip-uncreatable"])
+                    .arg(&path)
+                    .arg(&out)
+                    .output()
+                    .unwrap();
+                let mut files: Vec<_> = fs::read_dir(&out)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                    .collect();
+                files.sort();
+                for name in ["a.txt", "z.txt"] {
+                    let read = fs::read(out.join(name)).unwrap();
+                    assert_eq!(read, text(name).into_bytes(), "{case}: {name}");
+                }
+                (
+                    output.status.code(),
+                    stdout(&output),
+                    stderr(&output),
+                    files,
+                )
+            });
+            let [one, two, many] = runs;
+            assert_eq!(one, two, "{case}");
+            assert_eq!(one, many, "{case}");
+            let (code, listed, errors, files) = one;
+            assert_eq!(code, Some(1), "{case}: {errors}");
+            assert_eq!(files, ["a.txt", "under", "z.txt"], "{case}");
+            let warnings = errors.matches("warning: skipped file '").count();
+            assert_eq!(warnings, 3, "{case}: {errors}");
+            let long_file = format!("'{long}.txt': ");
+            for skipped in [long_file.as_str(), "inside.txt': ", "b.txt': "] {
+                assert!(errors.contains(skipped), "{case}: {errors}");
+            }
+            assert!(errors.contains("skipped 3 member(s)"), "{case}: {errors}");
+            assert!(listed.contains("x a.txt\n"), "{case}: {listed}");
+            assert!(listed.contains("x z.txt\n"), "{case}: {listed}");
+            assert!(!listed.contains(&long), "{case}: {listed}");
+
+            let out = dir.join("plain");
+            let _ = fs::remove_dir_all(&out);
+            let plain = rars().arg("x").arg(&path).arg(&out).output().unwrap();
+            assert_eq!(plain.status.code(), Some(1), "{case}");
+            assert!(!out.join("z.txt").exists(), "{case}");
+        }
+    }
+}
+
 /// Edits the RAR 1.5-4 file header of the member named `name`, then reseals
 /// the header's CRC, so only the edit is odd. `edit` gets the header and the
 /// offset of the name in it.
